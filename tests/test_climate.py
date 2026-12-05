@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import subprocess
+import sys
 from dataclasses import replace
+from pathlib import Path
 from types import MappingProxyType
 from unittest.mock import AsyncMock, MagicMock, call
 
@@ -20,8 +24,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceNotSupported
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.typing import Undefined
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_ac_windfree.climate import (
     FAN_TO_HA,
@@ -143,15 +149,15 @@ def test_identity_device_info_and_privacy(climate, coordinator) -> None:
     assert identity is not None
     assert climate.unique_id == identity.device_id
     assert climate.name is None
-    assert climate.device_info == {
-        "identifiers": {(DOMAIN, identity.device_id)},
-        "manufacturer": "Samsung",
-        "model": identity.model,
-        "sw_version": identity.firmware,
-        "hw_version": identity.platform,
-    }
+    assert climate.device_info == DeviceInfo(
+        identifiers={(DOMAIN, identity.device_id)},
+        manufacturer="Samsung",
+        model=identity.model,
+        sw_version=identity.firmware,
+        hw_version=identity.platform,
+    )
     info_text = repr(climate.device_info)
-    assert "serial_number" not in climate.device_info
+    assert climate.device_info.serial_number is Undefined
     assert info_text.count(identity.device_id) == 1
 
 
@@ -159,8 +165,8 @@ def test_climate_exposes_complete_local_state(climate, coordinator) -> None:
     state = coordinator.data.climate
     assert climate.hvac_mode is HVACMode.OFF
     assert climate.hvac_modes == [HVACMode.OFF, *HVAC_TO_HA.values()]
-    assert climate.current_temperature == state.current_temperature == 26
-    assert climate.target_temperature == state.target_temperature == 26
+    assert climate.native_current_temperature == state.current_temperature == 26
+    assert climate.native_target_temperature == state.target_temperature == 26
     assert climate.current_humidity == state.humidity == 36
     assert climate.fan_mode == "auto"
     assert climate.fan_modes == list(FAN_TO_HA.values())
@@ -172,11 +178,35 @@ def test_climate_exposes_complete_local_state(climate, coordinator) -> None:
         for preset, value in PRESET_TO_HA.items()
         if preset is not PresetMode.DRY_COMFORT
     ]
-    assert climate.temperature_unit is UnitOfTemperature.CELSIUS
+    assert climate.native_temperature_unit is UnitOfTemperature.CELSIUS
     assert climate.min_temp == 16
     assert climate.max_temp == 30
     assert climate.target_temperature_step == 1
     assert climate.hvac_action is None
+
+
+def test_climate_provides_no_deprecated_temperature_member() -> None:
+    """HA 2026.12 warns once, when the class is created, per deprecated member.
+
+    The class is created at import, before any test runs, so import the module
+    in a fresh interpreter and read the warnings it logs.
+    """
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import logging; logging.basicConfig(level=logging.WARNING); "
+            "import custom_components.samsung_ac_windfree.climate",
+        ],
+        cwd=Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+
+    assert "deprecated" not in result.stderr, result.stderr
 
 
 _ON_OFF = ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
@@ -372,8 +402,8 @@ def test_properties_perform_no_io(climate, coordinator) -> None:
         climate.unique_id,
         climate.hvac_mode,
         climate.hvac_modes,
-        climate.current_temperature,
-        climate.target_temperature,
+        climate.native_current_temperature,
+        climate.native_target_temperature,
         climate.current_humidity,
         climate.fan_mode,
         climate.fan_modes,
@@ -817,6 +847,82 @@ async def test_real_climate_services_delegate_once(
     } - {target}
     for other in other_methods:
         other.assert_not_awaited()
+
+
+async def test_real_platform_reports_and_accepts_whole_celsius_unchanged(
+    hass: HomeAssistant,
+    coordinator: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The HA unit conversion and limits leave the device contract unchanged.
+
+    Whole degrees in [16, 30] reach the device as the same float; a half
+    degree is refused before the device, exactly as before the native API.
+    """
+
+    caplog.set_level(logging.WARNING)
+    coordinator.data = replace(
+        coordinator.data,
+        climate=replace(
+            coordinator.data.climate,
+            power=True,
+            mode=HvacMode.HEAT,
+            current_temperature=19.5,
+            target_temperature=20,
+        ),
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=coordinator.data.identity.device_id,
+        state=ConfigEntryState.LOADED,
+    )
+    entry.runtime_data = coordinator
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, "climate", {})
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.CLIMATE])
+    await hass.async_block_till_done()
+    (entity_id,) = hass.states.async_entity_ids("climate")
+
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes["temperature_unit"] == UnitOfTemperature.CELSIUS
+    assert state.attributes["current_temperature"] == 19.5
+    assert state.attributes["temperature"] == 20
+    assert state.attributes["min_temp"] == 16
+    assert state.attributes["max_temp"] == 30
+    assert state.attributes["target_temp_step"] == 1
+
+    for temperature in (16, 20, 30):
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {ATTR_ENTITY_ID: entity_id, ATTR_TEMPERATURE: temperature},
+            blocking=True,
+        )
+    assert coordinator.async_command.await_args_list == [
+        call(CommandKind.TEMPERATURE, 16.0),
+        call(CommandKind.TEMPERATURE, 20.0),
+        call(CommandKind.TEMPERATURE, 30.0),
+    ]
+
+    coordinator.async_command.reset_mock()
+    with pytest.raises(HomeAssistantError) as caught:
+        await hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {ATTR_ENTITY_ID: entity_id, ATTR_TEMPERATURE: 19.5},
+            blocking=True,
+        )
+    assert caught.value.translation_key == "invalid_temperature"
+    coordinator.async_command.assert_not_awaited()
+
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if "deprecated" in record.getMessage()
+    ] == []
+    for entity in tuple(hass.data["climate"].entities):
+        await entity.async_remove()
 
 
 async def test_real_service_schema_rejects_invalid_mode_before_entity(

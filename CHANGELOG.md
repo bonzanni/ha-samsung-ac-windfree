@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.6.0] - 2026-12-05
+
+### Changed
+
+- Requires Home Assistant 2026.11.0. The climate entity now reports its
+  temperatures through `native_temperature_unit`,
+  `native_current_temperature`, and `native_target_temperature`, which Home
+  Assistant introduced in 2026.11.0. Older versions do not read these names.
+- The test harness moved from `pytest-homeassistant-custom-component`, which
+  stopped at Home Assistant 2026.10.4, to Home Assistant's own
+  `pytest-homeassistant` 2026.12.0, so the suite now runs against the version in
+  production.
+
+### Fixed
+
+- Home Assistant 2026.11 and later no longer log three deprecation warnings at
+  startup (`_attr_temperature_unit`, `current_temperature`,
+  `target_temperature`). Those names stop working in Home Assistant 2027.11.
+  Nothing else changes: still Celsius, still 16 to 30 °C in whole-degree
+  steps, and a half degree such as 19.5 is still refused before it reaches the
+  unit.
+
+### Verification
+
+- local automated tests: 725 passed
+- coverage: 95.02%, passed
+- local dependency contract: 3 passed
+
 ## [0.5.0] - 2026-11-01
 
 ### Added

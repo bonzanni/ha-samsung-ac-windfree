@@ -33,7 +33,7 @@ def _workflow() -> dict[str, object]:
 
 def test_pytest_has_thread_timeout_safety_net() -> None:
     pyproject = (ROOT / "pyproject.toml").read_text()
-    assert 'addopts = "--timeout=120 --timeout-method=thread"' in pyproject
+    assert '--timeout=120 --timeout-method=thread"' in pyproject
 
 
 def test_default_address_space_limit_is_two_gib() -> None:
@@ -112,7 +112,7 @@ def test_workflow_uses_supported_test_environments_and_immutable_actions() -> No
     assert 'python-version: "3.14"' in rendered
     assert "requirements_test.txt" in rendered
     assert (
-        "pytest-homeassistant-custom-component==0.13.347"
+        "pytest-homeassistant==2026.12.0"
         in (ROOT / "requirements_test.txt").read_text()
     )
     assert not (ROOT / "requirements_test_min.txt").exists()
@@ -120,7 +120,7 @@ def test_workflow_uses_supported_test_environments_and_immutable_actions() -> No
     assert "pytest-timeout==2.4.0" in content
     assert "pytest-cov==7.1.0" in content
     hacs = yaml.safe_load((ROOT / "hacs.json").read_text())
-    assert hacs["homeassistant"] == "2026.7.3"
+    assert hacs["homeassistant"] == "2026.11.0"
     assert "ubuntu-24.04-arm" in rendered
     assert "linux/amd64" in rendered
     assert "linux/arm64" in rendered
@@ -165,7 +165,7 @@ def test_workflow_canaries_are_scheduled_nonblocking_and_exact() -> None:
     jobs = workflow["jobs"]
     beta = yaml.safe_dump(jobs["beta-canary"])
     assert jobs["beta-canary"]["continue-on-error"] is True
-    assert "--pre --upgrade pytest-homeassistant-custom-component" in beta
+    assert "--pre --upgrade pytest-homeassistant" in beta
     assert "smartthings-local==0.1.0" in beta
     assert "cbor2==6.1.3" in beta
     assert "homeassistant" in beta

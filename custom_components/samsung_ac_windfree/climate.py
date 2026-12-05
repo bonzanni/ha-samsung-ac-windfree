@@ -122,7 +122,7 @@ class WindFreeClimate(WindFreeEntity, ClimateEntity):
     """Expose local state and delegate every write to the coordinator."""
 
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = 16.0
     _attr_max_temp = 30.0
     _attr_target_temperature_step = 1.0
@@ -156,11 +156,11 @@ class WindFreeClimate(WindFreeEntity, ClimateEntity):
         return list(_HVAC_MODES)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self.coordinator.data.climate.current_temperature
 
     @property
-    def target_temperature(self) -> float:
+    def native_target_temperature(self) -> float:
         return self.coordinator.data.climate.target_temperature
 
     @property

@@ -39,7 +39,7 @@ firmware are also unsupported.
 
 ## Installation
 
-Requires Home Assistant 2026.7.3.
+Requires Home Assistant 2026.11.0.
 
 This repository is designed for installation as a custom integration:
 
