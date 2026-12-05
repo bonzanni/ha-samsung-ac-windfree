@@ -15,8 +15,10 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.typing import Undefined
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_ac_windfree.const import DOMAIN
 from custom_components.samsung_ac_windfree.coordinator import WindFreeCoordinator
@@ -185,15 +187,17 @@ def test_filter_status_options_are_isolated_between_callers(coordinator) -> None
 def test_sensor_device_info_is_exact_and_private(sensors, coordinator) -> None:
     identity = coordinator.data.identity
     assert identity is not None
-    expected = {
-        "identifiers": {(DOMAIN, identity.device_id)},
-        "manufacturer": "Samsung",
-        "model": identity.model,
-        "sw_version": identity.firmware,
-        "hw_version": identity.platform,
-    }
+    expected = DeviceInfo(
+        identifiers={(DOMAIN, identity.device_id)},
+        manufacturer="Samsung",
+        model=identity.model,
+        sw_version=identity.firmware,
+        hw_version=identity.platform,
+    )
     assert all(sensor.device_info == expected for sensor in sensors.values())
-    assert all("serial_number" not in sensor.device_info for sensor in sensors.values())
+    assert all(
+        sensor.device_info.serial_number is Undefined for sensor in sensors.values()
+    )
 
 
 def test_sensors_project_snapshot_without_io(sensors, coordinator) -> None:

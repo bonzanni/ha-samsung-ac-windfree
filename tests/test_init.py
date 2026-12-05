@@ -20,7 +20,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_ac_windfree.const import (
     DOMAIN,
@@ -1499,7 +1499,7 @@ def test_readme_documents_security_scope_operation_and_examples() -> None:
         "climate.set_hvac_mode",
         "mode: heat",
         "mode: cool",
-        "Requires Home Assistant 2026.7.3",
+        "Requires Home Assistant 2026.11.0",
     ):
         assert phrase in readme
     assert "ordered 39-resource directory" not in readme
@@ -1544,9 +1544,9 @@ def test_release_metadata_matches_manifest_and_supported_scope() -> None:
     changelog = Path("CHANGELOG.md").read_text()
     license_text = Path("LICENSE").read_text()
 
-    assert manifest["version"] == "0.5.0"
+    assert manifest["version"] == "0.6.0"
     assert manifest["documentation"] in Path("README.md").read_text()
-    assert "## [0.5.0]" in changelog
+    assert "## [0.6.0]" in changelog
     for phrase in (
         "AR60F12C1AWNEU",
         "TP1X_DA-AC-RAC-01001_0000",
